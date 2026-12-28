@@ -144,14 +144,13 @@ if those are not advertised as optional capabilities.
 
 ## Acceptance gates
 
-The companion ROS repository includes an executable preflight for Gate B. Run
-it after the complete robot bringup is active:
+The physical `amr-base-driver` repository includes an executable preflight for Gate B. Run it from the robot workspace after the complete bringup is active:
 
 ```bash
-cd ~/amr-navigation-vision-diagnostics
+cd ~/amr_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
-./scripts/verify_hardware_contract.sh --physical
+./src/amr_base_driver/scripts/verify_hardware_contract.sh --physical
 ```
 
 Use `--simulation` for Gazebo. That mode deliberately skips HIC-T08 and
