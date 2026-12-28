@@ -257,6 +257,7 @@ Set a strong `BOOTSTRAP_ADMIN_PASSWORD`, a limited `ROBOT_ENROLLMENT_TOKEN`, and
 ```bash
 cd ../amr-navigation-vision-diagnostics
 source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src/amr_web_bridge --ignore-src --rosdistro jazzy -r -y
 colcon build --symlink-install --packages-select \
   amr_bringup amr_diagnostics amr_navigation amr_simulation amr_vision amr_web_bridge
 ```
