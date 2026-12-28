@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="public/auth/delivery-robot-logo.png" alt="Delivery Robot" width="460" />
+  <img src="public/auth/delivery-robot-logo.png" alt="Delivery Robot" width="240" />
 </p>
 
 <h1 align="center">Indoor Delivery Robot Platform</h1>
 
 <p align="center">
-  A full-stack control platform for autonomous indoor delivery—connecting a polished user portal and admin control center to ROS 2, Nav2, SLAM, AMCL, Gazebo, and PostgreSQL.
+  A full-stack control platform for autonomous indoor delivery—connecting a user portal and admin control center to ROS 2, Nav2, SLAM, AMCL, Gazebo, and PostgreSQL.
 </p>
 
 <p align="center">
@@ -23,6 +23,18 @@
 This project demonstrates an end-to-end autonomous delivery workflow: a user selects pickup and destination stations on a live map, the backend validates and queues the request, and a ROS-connected robot executes the mission while both users and operators receive real-time progress, telemetry, alerts, and audit history.
 
 > **Project status:** [v0.6.0 — Physical Robot Operations Release](https://github.com/nattannsra18/indoor-delivery-robot/releases/tag/v0.6.0) adds live camera streaming, manual driving, per-delivery speed controls, fleet operations, and host metrics to the control plane. Documentation was reviewed against the repository source on 2026-12-29. Software features and historical simulation demonstrations do not establish physical delivery reliability; chassis and payload validation remain incomplete.
+
+## Quick navigation
+
+- [Video demo](#video-demo)
+- [Engineering highlights](#engineering-highlights)
+- [Engineering decisions](#engineering-contributions-and-decisions)
+- [System architecture](#system-architecture)
+- [Product screenshots](#product-screenshots)
+- [Quick start](#quick-start)
+- [Quality checks](#quality-checks)
+- [Development guide](docs/DEVELOPMENT.md) · [Deployment](docs/PRODUCTION_DEPLOYMENT.md)
+- [Supporting reports and slides](output/README.md)
 
 ## Video demo
 
@@ -52,97 +64,22 @@ Watch the complete four-minute workflow, including live operations, delivery cre
 | Operational safety | Role-based controls, a software emergency stop, dead-man teleoperation, alerts, task recovery, and a persistent audit log. |
 | Full-stack engineering | Next.js and TypeScript on the frontend, FastAPI and SQLAlchemy on the backend, and PostgreSQL for durable operational state. |
 
-## Product tour
+## Engineering contributions and decisions
 
-The screenshots below preserve the earlier Gazebo demonstration; they are not new captures of the v0.6.0 physical runtime.
+The custom work in this repository is the web control plane: user/admin workflows,
+the delivery state machine, robot registration and dispatch, live data transport,
+and integration tests. Nav2, AMCL, SLAM Toolbox, and Gazebo provide the robotics
+foundation; their algorithms are not claimed as original implementations here.
 
-### Live operations in one view
+| Design decision | Why it matters | Implementation evidence |
+| --- | --- | --- |
+| Backend-owned task state | Browsers request actions; the backend validates transitions and persists task history, rather than letting each UI maintain its own mission state. | [Delivery service](backend/app/service.py), [task API](backend/app/routers/tasks.py) |
+| Separate video and telemetry channels | Camera traffic has its own authenticated socket. A latest-frame broker drops superseded frames rather than building an unbounded queue for slow viewers. | [Camera transport](backend/app/routers/camera.py), [frame broker](backend/app/camera_stream.py), [tests](backend/tests/test_camera_stream.py) |
+| Robot-scoped identity and commands | Credentials are checked against robot identity, and protocol envelopes scope commands to a robot. This boundary helps prevent cross-robot data and command routing. | [Registry](backend/app/robot_registry.py), [protocol](docs/agent-protocol-v1.md), [tests](backend/tests/test_robot_registry.py) |
 
-The control center combines safety, robot availability, simulated charge, live pose, mission control, and the ROS occupancy grid. This capture shows `TASK-123` navigating to its pickup station with live Nav2 progress and motion telemetry.
-
-<p align="center">
-  <a href="docs/images/operations-dashboard.png">
-    <img src="docs/images/operations-dashboard.png" alt="Admin operations dashboard while TASK-123 navigates to its pickup station" width="1200" />
-  </a>
-</p>
-
-### Map-first delivery workflow
-
-Pickup and destination selection, the Nav2 route preview, distance, travel time, queue state, and estimated completion are presented before a delivery is submitted.
-
-<p align="center">
-  <a href="docs/images/create-delivery.png">
-    <img src="docs/images/create-delivery.png" alt="Create Delivery page with pickup and destination route preview" width="1200" />
-  </a>
-</p>
-
-### Task operations and traceability
-
-Operators can search and filter the complete delivery history, perform stage-specific actions, open task details, and inspect an event-by-event timeline with source attribution and stage durations.
-
-<p align="center">
-  <a href="docs/images/all-tasks.png">
-    <img src="docs/images/all-tasks.png" alt="All Delivery Tasks with mission control, filters, task status, and owner" width="1200" />
-  </a>
-</p>
-
-<details>
-  <summary><strong>Open a completed delivery event timeline</strong></summary>
-  <br />
-  <p align="center">
-    <a href="docs/images/task-event-history.png">
-      <img src="docs/images/task-event-history.png" alt="Completed delivery event timeline with sources and stage durations" width="1200" />
-    </a>
-  </p>
-</details>
-
-### ROS diagnostics and integration health
-
-Detailed sensor and topic diagnostics expose LiDAR, odometry, velocity commands, RGB camera, ArUco detection, and AMCL health. Integration status keeps the web, database, ROS bridge, localization, Nav2, and diagnostic stream visible in the same operational surface.
-
-<p align="center">
-  <a href="docs/images/diagnostics-integrations.png">
-    <img src="docs/images/diagnostics-integrations.png" alt="Detailed ROS diagnostics and integration status on the admin dashboard" width="1200" />
-  </a>
-</p>
-
-### Robot-backed mapping
-
-The map library reflects the robot filesystem as its source of truth. A new occupancy map can be built with SLAM while an operator drives from the browser using dead-man controls, keyboard input, and adjustable speed.
-
-| Map library | Live web mapping |
-| --- | --- |
-| [![Map library showing the active ROS map and robot-backed inventory](docs/images/map-library.png)](docs/images/map-library.png) | [![Live SLAM mapping with browser driving controls and speed adjustment](docs/images/web-mapping.png)](docs/images/web-mapping.png) |
-
-### Localization and station placement
-
-Routine AMCL localization can be managed without RViz: inspect localization health, set an initial pose by dragging a heading on the map, or start global relocalization. Delivery stations are tied to a selected robot map and can also be positioned and oriented interactively.
-
-<p align="center">
-  <a href="docs/images/robot-localization.png">
-    <img src="docs/images/robot-localization.png" alt="Robot localization with AMCL health, live pose, and initial pose controls" width="1200" />
-  </a>
-</p>
-
-<details>
-  <summary><strong>Open visual station management</strong></summary>
-  <br />
-  <p align="center">
-    <a href="docs/images/station-management.png">
-      <img src="docs/images/station-management.png" alt="Station Management with map selection and interactive station placement" width="1200" />
-    </a>
-  </p>
-</details>
-
-<p align="center"><sub>Captured from the running Gazebo and ROS 2 integration environment.</sub></p>
-
-## Product vision
-
-The platform is designed for campus and facility delivery scenarios. `v0.6.0` builds on secure multi-robot registration and dispatch with authenticated live camera transport, manual driving, configurable delivery speeds, robot-scoped queue controls, and ODROID CPU, memory, and temperature telemetry. Physical testing remains a prototype activity; software fleet support does not imply a validated physical fleet.
-
-<p align="center">
-  <img src="public/auth/campus-delivery-illustration.png" alt="Indoor delivery robot in a campus environment" width="900" />
-</p>
+These are implementation choices, not a claim of independently certified security
+or physical safety. The current camera broker is in-process; multi-process
+deployment requires shared fan-out infrastructure.
 
 ## System architecture
 
@@ -162,36 +99,37 @@ The platform is designed for campus and facility delivery scenarios. `v0.6.0` bu
 
 The web development launcher uses the simulator Agent from the simulation workspace and the camera relay from `amr-base-driver`. Standalone simulation does not require the web stack.
 
-## Product experience
+## Product screenshots
 
-### User portal
+### Physical robot integration
 
-- Create a delivery from a live, map-first interface.
-- Select pickup and destination stations directly on the map.
-- Preview the real Nav2 route, distance, travel time, queue position, and estimated start/completion.
-- Confirm delivery details in a focused review flow.
-- Follow live robot position, task progress, and delivery notifications.
-- Keep each user's deliveries and queue details private from other users.
-- Switch between English and Thai throughout the experience.
+This newer capture from **2026-10-20** shows the robot selector, real-robot map,
+live camera, and diagnostics. It is historical evidence, not a screenshot of the
+latest release: host metrics and later UI changes are not shown. The visible
+warnings and mission history are preserved; this is not a readiness or reliability
+acceptance result.
 
-### Admin control center
+<p align="center">
+  <a href="docs/images/physical-operations-dashboard.png">
+    <img src="docs/images/physical-operations-dashboard.png" alt="Physical robot dashboard captured on 2026-10-20, showing robot selection, a live camera, map, diagnostics, and operational warnings" width="1200" />
+  </a>
+</p>
 
-- View authenticated live camera frames and request camera recovery.
-- Drive manually with bounded linear/angular commands and dead-man stopping.
-- Set linear and angular speed limits for each delivery.
-- Inspect CPU, memory, and temperature reported by supported Robot Agents.
-- Use robot-scoped task and queue controls, including destination-only missions.
-- Monitor robot availability, current mission, queue health, alerts, diagnostics, and integrations from one operations dashboard.
-- Inspect each registered robot's connection, readiness, active map, current state, and delivery queue from the Robot Registry.
-- Let the fleet dispatcher assign the best eligible robot automatically, or select a specific compatible robot when creating a delivery.
-- Manage all deliveries with search, filters, task details, cancellation, and retry controls.
-- Review account requests and approve access before a new user can command the robot.
-- Manage robot-hosted map inventory, metadata, active-map switching, rename, and deletion.
-- Start a SLAM session, drive the robot with on-screen or keyboard controls, tune speed, review the live map, and save it to the robot.
-- Set the robot's initial pose by clicking and dragging a heading on the map.
-- Run global relocalization with manual or automatic scan motion and monitor localization quality.
-- Place and edit stations visually on the selected map.
-- Inspect grouped notifications, critical alerts, and a persistent audit trail.
+### Earlier simulation workflow
+
+<details>
+  <summary><strong>View the Gazebo delivery preview</strong></summary>
+
+<p align="center">
+  <a href="docs/images/create-delivery.png">
+    <img src="docs/images/create-delivery.png" alt="Earlier Gazebo delivery preview with pickup, destination, and Nav2 route" width="1000" />
+  </a>
+</p>
+
+</details>
+
+[Open the full historical screenshot gallery and feature reference](docs/PRODUCT_TOUR.md)
+for task history, mapping, localization, station placement, and user/admin features.
 
 ## Delivery lifecycle
 
@@ -351,7 +289,9 @@ indoor-delivery-robot/
 ├── .github/workflows/   # Continuous integration
 ├── backend/             # FastAPI, domain services, persistence, and tests
 ├── deploy/production/   # TLS reverse proxy and private production topology
-├── docs/                # Architecture and development documentation
+├── docs/                # Architecture, product gallery, and development guides
+├── archive/             # Historical experiments and superseded presentation drafts
+├── output/              # Supporting reports and retained presentation deliverables
 ├── public/auth/         # Product artwork and brand assets
 ├── scripts/             # Full-stack development orchestration
 ├── src/app/             # Next.js routes for user and admin experiences
