@@ -22,7 +22,7 @@
 
 This project demonstrates an end-to-end autonomous delivery workflow: a user selects pickup and destination stations on a live map, the backend validates and queues the request, and a ROS-connected robot executes the mission while both users and operators receive real-time progress, telemetry, alerts, and audit history.
 
-> **Project status:** `v0.5.0` is feature-complete for the current multi-robot Gazebo simulation and production control-plane scope. The latest acceptance runs cover secure Robot Agent pairing, fleet assignment, account approval, sign-in, route planning, queueing, pickup/loading, delivery/unloading, notifications, history, and audit records. Physical chassis validation remains in progress.
+> **Project status:** [v0.6.0 — Physical Robot Operations Release](https://github.com/nattannsra18/indoor-delivery-robot/releases/tag/v0.6.0) adds live camera streaming, manual driving, per-delivery speed controls, fleet operations, and host metrics to the control plane. Documentation was reviewed against the repository source on 2026-12-29. Software features and historical simulation demonstrations do not establish physical delivery reliability; chassis and payload validation remain incomplete.
 
 ## Video demo
 
@@ -53,6 +53,8 @@ Watch the complete four-minute workflow, including live operations, delivery cre
 | Full-stack engineering | Next.js and TypeScript on the frontend, FastAPI and SQLAlchemy on the backend, and PostgreSQL for durable operational state. |
 
 ## Product tour
+
+The screenshots below preserve the earlier Gazebo demonstration; they are not new captures of the v0.6.0 physical runtime.
 
 ### Live operations in one view
 
@@ -136,7 +138,7 @@ Routine AMCL localization can be managed without RViz: inspect localization heal
 
 ## Product vision
 
-The platform is designed for campus and facility delivery scenarios. `v0.5.0` extends the complete Gazebo delivery workflow with secure multi-robot registration, readiness-aware fleet dispatch, robot-scoped maps and telemetry, resilient Agent reconnect behavior, and a production HTTPS/WSS deployment topology.
+The platform is designed for campus and facility delivery scenarios. `v0.6.0` builds on secure multi-robot registration and dispatch with authenticated live camera transport, manual driving, configurable delivery speeds, robot-scoped queue controls, and ODROID CPU, memory, and temperature telemetry. Physical testing remains a prototype activity; software fleet support does not imply a validated physical fleet.
 
 <p align="center">
   <img src="public/auth/campus-delivery-illustration.png" alt="Indoor delivery robot in a campus environment" width="900" />
@@ -152,7 +154,13 @@ The platform is designed for campus and facility delivery scenarios. `v0.5.0` ex
 
 <p align="center"><sub>Open the diagram to inspect the full-resolution architecture.</sub></p>
 
-The web platform lives in this repository. Robot-side ROS 2 packages, simulation assets, Nav2 integration, the WebSocket Agent, profile validator, installer, and Fleet Lab live on the default branch of the companion repository: [amr-navigation-vision-diagnostics](https://github.com/nattannsra18/amr-navigation-vision-diagnostics).
+| Repository | Maintained responsibility |
+| --- | --- |
+| This repository | Web UI, FastAPI, database, and control-plane deployment |
+| [amr-base-driver](https://github.com/nattannsra18/amr-base-driver) | Physical base driver, ESP32 firmware, ODROID services, physical Nav2 profile, Robot Agent, and camera relay |
+| [amr-navigation-vision-diagnostics](https://github.com/nattannsra18/amr-navigation-vision-diagnostics) | Standalone Gazebo simulation, perception, and diagnostics; also retains the optional simulator Agent and Fleet Lab |
+
+The web development launcher uses the simulator Agent from the simulation workspace and the camera relay from `amr-base-driver`. Standalone simulation does not require the web stack.
 
 ## Product experience
 
@@ -168,6 +176,11 @@ The web platform lives in this repository. Robot-side ROS 2 packages, simulation
 
 ### Admin control center
 
+- View authenticated live camera frames and request camera recovery.
+- Drive manually with bounded linear/angular commands and dead-man stopping.
+- Set linear and angular speed limits for each delivery.
+- Inspect CPU, memory, and temperature reported by supported Robot Agents.
+- Use robot-scoped task and queue controls, including destination-only missions.
 - Monitor robot availability, current mission, queue health, alerts, diagnostics, and integrations from one operations dashboard.
 - Inspect each registered robot's connection, readiness, active map, current state, and delivery queue from the Robot Registry.
 - Let the fleet dispatcher assign the best eligible robot automatically, or select a specific compatible robot when creating a delivery.
@@ -211,11 +224,12 @@ The application intentionally distinguishes real system values from simulation-o
 - Docker with Docker Compose
 - `tmux`
 
-Keep the web and ROS repositories next to each other:
+Keep all three repositories next to each other for the integrated web simulation:
 
 ```text
 workspace/
 ├── indoor-delivery-robot/
+├── amr-base-driver/
 └── amr-navigation-vision-diagnostics/
 ```
 
@@ -224,6 +238,7 @@ workspace/
 ```bash
 git clone https://github.com/nattannsra18/indoor-delivery-robot.git
 git clone https://github.com/nattannsra18/amr-navigation-vision-diagnostics.git
+git clone https://github.com/nattannsra18/amr-base-driver.git
 
 cd indoor-delivery-robot
 cp .env.local.example .env.local
@@ -237,12 +252,14 @@ docker compose up -d postgres
 
 Set a strong `BOOTSTRAP_ADMIN_PASSWORD`, a limited `ROBOT_ENROLLMENT_TOKEN`, and the transitional simulator `ROBOT_WS_TOKEN` in `backend/.env`. Keep `SESSION_COOKIE_SECURE=false` only for local HTTP development; use `true` behind HTTPS. New agents use secure per-robot pairing described in [Robot Agent Protocol v1](docs/agent-protocol-v1.md); disable `ALLOW_LEGACY_ROBOT_TOKEN` after the simulator agent has migrated.
 
-### 2. Build the Robot Agent
+### 2. Build the simulation and simulator Agent
 
 ```bash
 cd ../amr-navigation-vision-diagnostics
 source /opt/ros/jazzy/setup.bash
-colcon build --packages-select amr_web_bridge --symlink-install
+rosdep install --from-paths src/amr_web_bridge --ignore-src --rosdistro jazzy -r -y
+colcon build --symlink-install --packages-select \
+  amr_bringup amr_diagnostics amr_navigation amr_simulation amr_vision amr_web_bridge
 ```
 
 ### 3. Start the complete simulation
@@ -253,7 +270,7 @@ cd ../indoor-delivery-robot
 ./scripts/run_dev_stack.sh status
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The stack script starts the frontend, FastAPI, Gazebo/Nav2, Gazebo GUI, and the ROS bridge in a managed `tmux` session.
+Open [http://localhost:3000](http://localhost:3000). The stack script starts the frontend, FastAPI, Gazebo/Nav2, Gazebo GUI, simulator Agent, and camera relay in a managed `tmux` session. Install the simulation prerequisites from its README first. `AMR_ROS_WORKSPACE` and `AMR_ROBOT_REPOSITORY` override the default sibling paths.
 
 On the first run, inspect the bridge log for the pairing code, sign in as the
 bootstrap administrator, open **Robot Registry**, verify the serial and
@@ -325,7 +342,7 @@ cd backend
 PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/python -m pytest -q
 ```
 
-The current suite contains 81 frontend contract/UX checks and 182 backend tests. Continuous integration runs both suites, zero-warning TypeScript/ESLint validation, a production build, and Chromium smoke tests against a real FastAPI/PostgreSQL stack on every pull request.
+Continuous integration runs frontend contract/UX checks, backend tests, zero-warning TypeScript/ESLint validation, a production build, and Chromium smoke tests against a real FastAPI/PostgreSQL stack on every pull request. Use the linked CI run and local test output for current counts; historical counts are not release guarantees.
 
 ## Repository layout
 
@@ -353,9 +370,9 @@ indoor-delivery-robot/
 ## Roadmap
 
 - Validate safety and telemetry semantics on physical hardware.
-- Add production identity providers, email delivery, and session administration.
+- Validate configured Google sign-in and SMTP delivery in production, and extend session administration as needed.
 - Validate multi-robot dispatch, map isolation, and queue behavior with multiple physical Robot Agents.
-- Add production observability, deployment automation, and long-duration reliability testing.
+- Extend the existing health checks, backup/restore tooling, and deployment scripts with operational alerting and long-duration reliability testing.
 
 ## Author
 

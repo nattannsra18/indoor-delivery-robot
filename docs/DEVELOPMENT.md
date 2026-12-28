@@ -9,10 +9,11 @@ The development stack expects the web and ROS repositories to share the same par
 ```text
 workspace/
 ├── indoor-delivery-robot/
+├── amr-base-driver/
 └── amr-navigation-vision-diagnostics/
 ```
 
-The ROS repository provides the Gazebo world, Nav2 configuration, SLAM and localization services, and `amr_web_bridge`. The web repository provides the Next.js portal, FastAPI service, and PostgreSQL persistence.
+The simulation repository provides Gazebo, Nav2, SLAM, localization, and the optional simulator `amr_web_bridge`. The physical runtime and maintained camera relay live in `amr-base-driver`; the web launcher requires its source even for the simulator camera. The web repository provides Next.js, FastAPI, and PostgreSQL. Override sibling paths with `AMR_ROS_WORKSPACE` and `AMR_ROBOT_REPOSITORY`.
 
 ## Environment files
 
@@ -28,8 +29,9 @@ cp backend/.env.example backend/.env
 | `BOOTSTRAP_ADMIN_PASSWORD` | Initial administrator password; replace the example value. |
 | `SESSION_COOKIE_SECURE` | Use `true` behind HTTPS in production. |
 | `ROBOT_WS_AUTH_REQUIRED` | Requires Robot Agent authentication when enabled. |
-| `ROBOT_WS_TOKEN` | Shared token used by the backend. |
-| `AMR_WEB_BRIDGE_TOKEN` | Matching shared token used by the Robot Agent. |
+| `ROBOT_ENROLLMENT_TOKEN` | Bootstrap token for enrollment; paired Agents use individual credentials. |
+| `ALLOW_LEGACY_ROBOT_TOKEN` | Transitional shared-token support; must be false in production. |
+| `ROBOT_WS_TOKEN` | Legacy shared token, only when explicitly enabled. |
 | `FRONTEND_URL` | Allowed web origin and password-reset base URL. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google sign-in credentials. |
 | `SMTP_*` | Optional email transport for password reset and account approval. |
@@ -45,15 +47,19 @@ backend/.venv/bin/pip install -r backend/requirements.txt
 docker compose up -d postgres
 ```
 
-Build the Robot Agent from the companion workspace:
+Install the simulation prerequisites from its README, then build the simulation packages and simulator Agent:
 
 ```bash
 cd ../amr-navigation-vision-diagnostics
 source /opt/ros/jazzy/setup.bash
-colcon build --packages-select amr_web_bridge --symlink-install
+rosdep install --from-paths src/amr_web_bridge --ignore-src --rosdistro jazzy -r -y
+colcon build --symlink-install --packages-select \
+  amr_bringup amr_diagnostics amr_navigation amr_simulation amr_vision amr_web_bridge
 ```
 
 ## Run the complete stack
+
+Run from the `indoor-delivery-robot` repository root. The launcher creates six tmux windows: `fastapi`, `frontend`, `gazebo`, `gazebo_gui`, `bridge`, and `camera`. Approve the simulator pairing in Robot Registry before expecting camera or robot telemetry.
 
 ```bash
 ./scripts/run_dev_stack.sh
@@ -117,7 +123,7 @@ cd backend
 PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/python -m pytest -q
 ```
 
-## Acceptance workflow
+## Simulation acceptance workflow
 
 1. Submit a new account request.
 2. Sign in as an administrator and approve the request.

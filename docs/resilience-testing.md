@@ -29,10 +29,10 @@ cd backend
 PYTHONPATH=. PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ./.venv/bin/python -m pytest -q
 ```
 
-Robot Agent:
+Physical Robot Agent (built from `amr-base-driver` in `~/amr_ws/src/amr_base_driver`):
 
 ```bash
-cd ~/amr-navigation-vision-diagnostics
+cd ~/amr_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 colcon test --packages-select amr_web_bridge --event-handlers console_direct+

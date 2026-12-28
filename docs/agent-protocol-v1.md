@@ -15,10 +15,7 @@ Browser -> FastAPI control plane <- WSS <- Robot Agent -> Nav2 adapter -> ROS 2 
 - Hardware details such as wheel radius, encoder resolution, serial ports, and PID gains stay in robot-side profiles.
 - The ROS and safety boundary for every physical chassis is defined by the [Hardware Interface Contract](HARDWARE_INTERFACE_CONTRACT.md).
 
-The companion ROS repository provides a simulator profile and a physical
-SCUTTLE template under `amr_web_bridge/config/profiles`. These files select
-identity, capabilities, and ROS interface names; credentials remain in the
-Agent credential store and must never be committed into a profile.
+The maintained physical Agent and ODROID profile live in `amr-base-driver/robot_agent/amr_web_bridge`. The simulation repository retains its optional simulator Agent and profiles. Profiles select identity, capabilities, and ROS interface names; credentials remain in the protected Agent credential store and must never be committed into a profile.
 
 ## Enrollment and pairing
 
@@ -101,3 +98,12 @@ The control plane keeps distinct dimensions rather than collapsing them into one
 - Operation: the existing robot mission state, such as `IDLE` or `DELIVERING`
 
 Simulation is enrolled through the same contract as physical robots. The legacy shared token exists only while the current simulator agent is migrated.
+
+## Operational extensions in the v0.6.0 control plane
+
+- Navigation commands carry `max_linear_speed` and `max_angular_speed`; the physical Agent validates these values and applies bounded Nav2 speed settings.
+- `manual_teleop` carries `robot_id`, `linear_x`, and `angular_z`. The physical Agent checks identity, idle mapping state, stop state, numeric bounds, and refreshes its dead-man deadline for accepted commands.
+- Supported physical Agents report host CPU, memory, and temperature telemetry. Missing sensor values must not be presented as measured data.
+- Camera publishers authenticate separately at `/ws/robots/{robot_id}/camera`. Browser viewers use `/ws/browser/robots/{robot_id}/camera`; the HTTP MJPEG fallback is `/api/robots/{robot_id}/camera/stream`. Camera frames do not travel through the operational telemetry socket.
+
+These extensions do not change the protocol version to `0.6.0`: that number identifies the web release. Agent and ROS package versions are maintained independently.
