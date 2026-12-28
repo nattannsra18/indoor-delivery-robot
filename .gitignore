@@ -10,6 +10,7 @@ playwright-report/
 test-results/
 /AGENTS.md
 /tmp/
+/.tmp/
 
 # Python / FastAPI
 backend/.venv/
